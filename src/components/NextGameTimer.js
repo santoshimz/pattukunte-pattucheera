@@ -1,17 +1,23 @@
 import React, { useState, useEffect } from "react";
 import { getDateTimeInUTC, getTimeDifference } from "../utils/constants";
+
+const formatUnit = (val) => (typeof val === "number" ? String(val).padStart(2, "0") : val);
+
 const NextGameTimer = () => {
   const [diff, setDiff] = useState({ days: "--", hours: "--", minutes: "--", seconds: "--" });
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const updateTimer = () => {
       const nextGameDate = getNextGameDate();
-      const diff = getTimeDifference(nextGameDate, getDateTimeInUTC(new Date()));
-      if (diff.hours === 0 && diff.minutes === 0 && diff.seconds === 0) {
+      const nextDiff = getTimeDifference(nextGameDate, getDateTimeInUTC(new Date()));
+      if (nextDiff.hours === 0 && nextDiff.minutes === 0 && nextDiff.seconds === 0) {
         window.location.reload();
       }
-      setDiff(diff);
-    }, 1000);
+      setDiff(nextDiff);
+    };
+
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
     return () => {
       clearInterval(interval);
     };
@@ -27,12 +33,33 @@ const NextGameTimer = () => {
     }
     return todayInUTC;
   }
+
   return (
-    <div className="text-center text-primary dark:text-secondary">
-      <span>Next Movie in</span>
-      <div>
-        <span>{diff.hours} hrs</span> :<span> {diff.minutes} mins</span> :
-        <span> {diff.seconds} secs</span>
+    <div className="text-center text-stone-900 dark:text-[#faf5eb]">
+      <p className="text-[11px] uppercase tracking-wider font-semibold text-amber-700/80 dark:text-amber-300/70 mb-2">
+        Next Show In
+      </p>
+      <div className="inline-flex items-center gap-1.5 sm:gap-2 tabular-nums">
+        <div className="min-w-[54px] px-2.5 py-1.5 rounded-xl bg-amber-950/[0.05] dark:bg-white/[0.05] border border-amber-900/10 dark:border-amber-400/15">
+          <div className="text-lg sm:text-xl font-display font-bold leading-tight">
+            {formatUnit(diff.hours)}
+          </div>
+          <div className="text-[10px] uppercase text-stone-500 dark:text-stone-400">hrs</div>
+        </div>
+        <span className="text-amber-500 font-bold">:</span>
+        <div className="min-w-[54px] px-2.5 py-1.5 rounded-xl bg-amber-950/[0.05] dark:bg-white/[0.05] border border-amber-900/10 dark:border-amber-400/15">
+          <div className="text-lg sm:text-xl font-display font-bold leading-tight">
+            {formatUnit(diff.minutes)}
+          </div>
+          <div className="text-[10px] uppercase text-stone-500 dark:text-stone-400">mins</div>
+        </div>
+        <span className="text-amber-500 font-bold">:</span>
+        <div className="min-w-[54px] px-2.5 py-1.5 rounded-xl bg-amber-950/[0.05] dark:bg-white/[0.05] border border-amber-900/10 dark:border-amber-400/15">
+          <div className="text-lg sm:text-xl font-display font-bold leading-tight">
+            {formatUnit(diff.seconds)}
+          </div>
+          <div className="text-[10px] uppercase text-stone-500 dark:text-stone-400">secs</div>
+        </div>
       </div>
     </div>
   );

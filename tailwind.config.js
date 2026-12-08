@@ -4,25 +4,41 @@ module.exports = {
   content: ["./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', "system-ui", "-apple-system", "sans-serif"],
+        display: ['"Outfit"', '"Plus Jakarta Sans"', "system-ui", "sans-serif"]
+      },
       keyframes: {
         progressAnimation: {
           "0%": { width: "0%" }
+        },
+        shimmer: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(100%)" }
+        },
+        fadeInUp: {
+          "0%": { opacity: "0", transform: "translateY(8px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" }
+        },
+        pop: {
+          "0%": { opacity: "0", transform: "scale(0.9)" },
+          "60%": { transform: "scale(1.04)" },
+          "100%": { opacity: "1", transform: "scale(1)" }
         }
       },
       colors: {
-        "modal-bg-dark": "#1a1b1a",
-        primary: "#000",
-        secondary: "#fff",
-        transparentBg: "#0000004f",
-        darkComponentBg: "#3d3d3d",
-        darkComponentText: "#808080"
+        "modal-bg-dark": "#18181b",
+        primary: "#09090b",
+        secondary: "#fafafa",
+        transparentBg: "rgba(9, 9, 11, 0.72)",
+        darkComponentBg: "#27272a",
+        darkComponentText: "#a1a1aa"
       },
       spacing: {
-        90: "22.5rem",
         1.25: "5px",
         2.75: "11px",
-        90: "90%",
-        85: "85%"
+        85: "85%",
+        90: "90%"
       },
       minWidth: {
         10: "2.5rem",
@@ -35,7 +51,10 @@ module.exports = {
         82: "78%"
       },
       animation: {
-        progress: "progressAnimation 1.5s ease-in-out"
+        progress: "progressAnimation 1.1s cubic-bezier(0.16, 1, 0.3, 1)",
+        shimmer: "shimmer 1.6s infinite",
+        "fade-in-up": "fadeInUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards",
+        pop: "pop 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards"
       },
       zIndex: {
         1: "1"

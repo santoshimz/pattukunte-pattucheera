@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
-import range from "lodash/range";
 import PropTypes from "prop-types";
-import { GAME_STATUS } from "../utils/constants";
+import { GAME_STATUS, MAX_ATTEMPTS } from "../utils/constants";
+import { CheckCircleIcon, XCircleIcon } from "./Icons";
 
 const Results = ({
   currentGuesses,
@@ -16,99 +16,145 @@ const Results = ({
   const gameSuccess = useMemo(() => gameStatus === GAME_STATUS.COMPLETED, [gameStatus]);
   const gameFailed = useMemo(() => gameStatus === GAME_STATUS.FAILED, [gameStatus]);
   const gameRunning = useMemo(() => gameStatus === GAME_STATUS.RUNNING, [gameStatus]);
+
+  const cleanTwitterId = (id) => {
+    return (id || "").replaceAll("@", "");
+  };
+
   const getTwitterProfile = (twitterId) => {
+    const handle = cleanTwitterId(twitterId);
     return (
       <a
-        className="text-blue-500 underline"
-        onClick={() => window.gtag("event", "checking-contributor", { event_category: "misc" })}
-        href={"https://twitter.com/" + cleanTwitterId(twitterId)}>
-        @{cleanTwitterId(twitterId)}
+        className="text-sky-600 dark:text-sky-400 hover:underline font-medium"
+        onClick={() => window.gtag?.("event", "checking-contributor", { event_category: "misc" })}
+        href={"https://twitter.com/" + handle}
+        target="_blank"
+        rel="noreferrer">
+        @{handle}
       </a>
     );
   };
 
-  const cleanTwitterId = (id) => {
-    return id.replaceAll("@", "");
-  };
+  const remaining = MAX_ATTEMPTS + 1 - currentIndex;
 
   return (
-    <div className="text-center text-primary dark:text-secondary">
-      <div>
-        {gameRunning && (
-          <span className="block my-3">
-            You got{" "}
-            <strong
-              className={`text-lg ${
-                6 - currentIndex >= 4
-                  ? "text-green-500"
-                  : 6 - currentIndex === 3
-                  ? "text-orange-500"
-                  : 6 - currentIndex < 3
-                  ? "text-red-500"
-                  : null
-              }`}>
-              {6 - currentIndex}
-            </strong>{" "}
-            guesses remaining out of <strong className="text-lg text-green-500">5</strong>.
+    <div className="w-full max-w-xl mx-auto px-3 sm:px-4 mt-4 text-center text-zinc-900 dark:text-zinc-100">
+      {gameRunning && (
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-200/70 dark:bg-white/5 border border-zinc-300/70 dark:border-white/10 text-xs sm:text-sm mb-3">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              remaining >= 4
+                ? "bg-emerald-500"
+                : remaining === 3
+                ? "bg-amber-500"
+                : "bg-rose-500 animate-pulse"
+            }`}
+          />
+          <span>
+            <strong className="tabular-nums font-semibold">{remaining}</strong>{" "}
+            {remaining === 1 ? "guess" : "guesses"} remaining out of{" "}
+            <strong className="tabular-nums font-semibold">{MAX_ATTEMPTS}</strong>
           </span>
-        )}
-        {gameSuccess && (
-          <span className="text-lg">
-            You got it - The answer was
-            <span className="text-green-600"> {movie}</span>
-          </span>
-        )}
-        {gameFailed && (
-          <span className="text-lg">
-            The answer was
-            <span className="text-green-500"> {movie}</span>
-          </span>
-        )}
-        <div className="justify-center" id="share">
-          {range(1, currentIndex).map(() => {
-            return (
-              <span key={Math.random() * 100}>
-                <i className="fa-solid fa-square-xmark text-red-600 text-3xl mr-2"></i>
-              </span>
-            );
-          })}
+        </div>
+      )}
+
+      {gameSuccess && (
+        <div className="mb-4 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 animate-fade-in-up">
+          <p className="text-xs uppercase tracking-wider font-semibold text-emerald-600 dark:text-emerald-400 mb-1">
+            Super Hit! Blockbuster
+          </p>
+          <p className="text-base sm:text-lg font-medium">
+            The movie was{" "}
+            <span className="font-display font-bold text-emerald-600 dark:text-emerald-400">
+              {movie}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {gameFailed && (
+        <div className="mb-4 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 animate-fade-in-up">
+          <p className="text-xs uppercase tracking-wider font-semibold text-rose-600 dark:text-rose-400 mb-1">
+            Better luck next show
+          </p>
+          <p className="text-base sm:text-lg font-medium">
+            The answer was{" "}
+            <span className="font-display font-bold text-emerald-600 dark:text-emerald-400">
+              {movie}
+            </span>
+          </p>
+        </div>
+      )}
+
+      {(currentIndex > 1 || gameSuccess || gameFailed) && (
+        <div
+          className="flex items-center justify-center gap-2 mb-4"
+          id="share"
+          aria-label="Attempt summary">
+          {Array.from({ length: Math.max(0, currentIndex - 1) }, (_, idx) => (
+            <span
+              key={`miss-${idx}`}
+              className="w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center animate-pop">
+              <XCircleIcon className="w-4 h-4" />
+            </span>
+          ))}
           {gameSuccess && (
-            <span className="text-green-600 text-3xl">
-              <i className="fa-solid fa-square-check"></i>
+            <span className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-500 flex items-center justify-center animate-pop">
+              <CheckCircleIcon className="w-4 h-4" />
             </span>
           )}
           {gameFailed && (
-            <span className="text-red-600 text-3xl">
-              <i className="fa-solid fa-square-xmark"></i>
+            <span className="w-7 h-7 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-500 flex items-center justify-center animate-pop">
+              <XCircleIcon className="w-4 h-4" />
             </span>
           )}
         </div>
-      </div>
-      {allGuesses.map((allGuess, index) => {
-        return (
-          <div
-            className="mx-auto my-3 flex items-center border-2 border-red-600 rounded w-72 py-0.5"
-            key={index}>
-            <span className="text-red-600 text-xl ml-3">
-              <i className="fa-regular fa-circle-xmark"></i>
-            </span>
-            <span className="ml-3">{allGuess}</span>
-          </div>
-        );
-      })}
-      {gameSuccess && (
-        <div className="mx-auto my-3 flex items-center border-2 border-green-600 rounded w-72 py-0.5">
-          <span className="text-green-500 text-xl ml-3">
-            <i className="fa-regular fa-circle-check"></i>
-          </span>
-          <span className="ml-3">{movie}</span>
+      )}
+
+      {allGuesses.length > 0 && (
+        <div className="space-y-2 max-w-md mx-auto">
+          {allGuesses.map((allGuess, index) => (
+            <div
+              key={`${allGuess}-${index}`}
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[#fffdf8]/90 dark:bg-[#161013]/85 border border-rose-500/25 dark:border-rose-500/30 text-left shadow-sm animate-fade-in-up">
+              <span className="shrink-0 w-6 h-6 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center text-xs font-bold tabular-nums">
+                {index + 1}
+              </span>
+              <span
+                className={`text-sm font-medium truncate ${
+                  allGuess === "Skipped"
+                    ? "italic text-stone-500 dark:text-stone-400"
+                    : "text-stone-800 dark:text-amber-50"
+                }`}>
+                {allGuess}
+              </span>
+              <XCircleIcon className="w-4 h-4 text-rose-500 ml-auto shrink-0" />
+            </div>
+          ))}
         </div>
       )}
+
+      {gameSuccess && (
+        <div className="max-w-md mx-auto mt-2 flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 text-left animate-pop">
+          <span className="shrink-0 w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center text-xs font-bold tabular-nums">
+            {currentIndex}
+          </span>
+          <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+            {movie}
+          </span>
+          <CheckCircleIcon className="w-4 h-4 text-emerald-500 ml-auto shrink-0" />
+        </div>
+      )}
+
       {(contributor || contributorTwitterId) && gameFinished && (
-        <small className="block text-center text-primary dark:text-secondary">
-          Contributed by &nbsp;
-          {!contributorTwitterId ? "@" + contributor : getTwitterProfile(contributorTwitterId)}
-        </small>
+        <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-200/70 dark:bg-white/5 border border-zinc-300/60 dark:border-white/10 text-xs text-zinc-600 dark:text-zinc-400">
+          <span>Contributed by</span>
+          {!contributorTwitterId ? (
+            <span className="font-medium text-zinc-800 dark:text-zinc-200">@{contributor}</span>
+          ) : (
+            getTwitterProfile(contributorTwitterId)
+          )}
+        </div>
       )}
     </div>
   );

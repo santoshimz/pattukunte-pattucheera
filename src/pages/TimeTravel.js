@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React from "react";
 import {
   getTimeDifference,
   getDateTimeInUTC,
@@ -9,10 +9,12 @@ import {
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import Game from "../components/Game";
 import ImagesContainer from "../components/ImagesContainer";
-import { useNavigate } from "react-router-dom";
+import Header from "../components/Header";
+import Footer from "../components/Footer";
 import PropTypes from "prop-types";
+import { InfoIcon } from "../components/Icons";
 
-const TimeTravel = ({ moviesList }) => {
+const TimeTravel = ({ moviesList, theme, onToggleTheme, onOpenRules }) => {
   const [currentIndexFromStorage, setCurrentIndexFromStorage] = useLocalStorage(
     "timeTravel-currentIndex",
     1
@@ -36,20 +38,29 @@ const TimeTravel = ({ moviesList }) => {
     .toISOString()
     .split("T")[0];
   const [selectedDate, setSelectedDate] = React.useState(yesterday);
+
   React.useEffect(() => {
     const dayCount = timeTravelDate >= 0 ? timeTravelDate : getDayCount() - 1;
     if (showLoader) {
       setLoading(true);
     }
-    fetch(`${process.env.REACT_APP_CDN_URL}${isProduction() ? "/" + dayCount : ""}/meta-data.json`)
+    fetch(
+      `${(process.env.REACT_APP_CDN_URL || "").trim()}${
+        isProduction() ? "/" + dayCount : ""
+      }/meta-data.json`
+    )
       .then((response) => response.json())
       .then((json) => {
         setMovie(json.movie);
         setContributor(json.contributor);
         setContributorTwitterId(json.twitterId);
-        setTimeout(() => setLoading(false), 500);
+        setLoading(false);
       })
-      .catch((error) => console.log(error));
+      .catch((error) => {
+        console.log(error);
+        setLoading(false);
+      });
+
     if (day !== dayCount) {
       setGameStatus(GAME_STATUS.RUNNING);
       setDay(dayCount);
@@ -60,53 +71,52 @@ const TimeTravel = ({ moviesList }) => {
   }, [timeTravelDate, setCurrentGuesses, setCurrentIndexFromStorage, setDay, setGameStatus]);
 
   const handleChangeFromDate = (event) => {
-    window.gtag("event", "time-travelled", { event_category: "game-stats" });
-    const selectedDate = event.target.value;
+    window.gtag?.("event", "time-travelled", { event_category: "game-stats" });
+    const nextDate = event.target.value;
     let diff = getTimeDifference(
-      getDateTimeInUTC(new Date(selectedDate)),
+      getDateTimeInUTC(new Date(nextDate)),
       new Date("2022-05-22T18:30:00.000Z")
     );
-    if (!selectedDate || diff.days > getDayCount() - 1) {
+    if (!nextDate || diff.days > getDayCount() - 1) {
       setTimeTravelDate(getDayCount(new Date()) - 1);
       setSelectedDate(yesterday);
       return;
     }
-    setSelectedDate(selectedDate);
-
+    setSelectedDate(nextDate);
     setTimeTravelDate(diff.days);
   };
 
-  const isTimeTravelled = (day) => {
-    return day !== null && day !== undefined && day >= 0;
+  const isTimeTravelled = (dayVal) => {
+    return dayVal !== null && dayVal !== undefined && dayVal >= 0;
   };
 
-  const navigate = useNavigate();
-  const goBack = useCallback(() => navigate("/", { replace: true }), [navigate]);
-
   return (
-    <div className="bg-secondary dark:bg-primary min-h-screen h-auto text-primary dark:text-secondary overflow-scroll">
-      {/* <h1 className="text-center underline text-3xl py-3">Time Travel to past!</h1> */}
-      {timeTravelDate >= 0 && (
-        <>
-          <div className="w-8/12 md:w-1/3 m-auto py-6">
-            {" "}
-            <button onClick={goBack}>
-              <span className="flex items-center">
-                <i className="fa-solid fa-left-long text-md"></i>{" "}
-                <span className="underline ml-1 text-md">Go back</span>
+    <div className="min-h-screen flex flex-col text-stone-900 dark:text-[#faf5eb]">
+      <Header
+        mode="timetravel"
+        onOpenRules={onOpenRules}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
+      <div className="w-full max-w-2xl mx-auto px-3 sm:px-4 mb-3">
+        <div className="rounded-2xl border border-amber-900/10 dark:border-amber-400/15 bg-[#fffdf8]/85 dark:bg-[#161013]/85 backdrop-blur-xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center justify-between sm:justify-start gap-2">
+            <label
+              htmlFor="time-travel-date"
+              className="text-xs font-semibold text-stone-600 dark:text-stone-300">
+              Select a past show date
+            </label>
+            {timeTravelDate >= 0 && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-semibold tabular-nums">
+                Day #{timeTravelDate}
               </span>
-            </button>
+            )}
           </div>
-          <h5 className="text-center text-lg py-6">
-            You are playing day <strong className="text-blue-600">#{timeTravelDate}</strong> game
-          </h5>
-        </>
-      )}
-      <div className="w-10/12 md:w-1/3 m-auto px-4">
-        <div className="flex flex-col m-auto">
-          <label className="text-sm mb-1">Select the date you want to travel to :</label>
+
           <input
-            className="border-2 rounded dark:text-darkComponentText text-primary dar:text-secondary border-darkComponentBg p-1 dark:bg-darkComponentBg bg-white"
+            id="time-travel-date"
+            className="w-full sm:w-auto min-w-[180px] min-h-[44px] rounded-xl border border-amber-900/15 dark:border-amber-400/20 bg-white dark:bg-[#0c080a] text-stone-900 dark:text-[#faf5eb] px-3 py-1.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 focus:border-amber-500"
             placeholder="mm/dd/yyyy"
             min="2022-05-23"
             value={selectedDate}
@@ -116,17 +126,28 @@ const TimeTravel = ({ moviesList }) => {
           />
         </div>
       </div>
-      <div>
+
+      <main className="flex-1 w-full">
         {showLoader && loading && (
-          <div className="text-primary dark:text-secondary flex justify-center items-center p-16 opacity-50 drak:opacity-10">
-            <i className="fa-solid fa-spinner text-6xl animate-spin"></i>
+          <div className="w-full max-w-2xl mx-auto px-3 sm:px-4">
+            <div className="rounded-2xl border border-zinc-200/80 dark:border-white/10 bg-zinc-900/90 overflow-hidden">
+              <div className="aspect-[16/10] sm:aspect-video max-h-[42vh] bg-zinc-900 relative overflow-hidden">
+                <div className="h-full w-full bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer" />
+              </div>
+              <div className="h-14 bg-zinc-950/70 border-t border-white/10" />
+            </div>
           </div>
         )}
 
         {!loading && (
           <>
-            <div className="text-center m-auto text-cyan-400 text-sm px-2 my-3">
-              <p>Note: This results will not be included in streak or any other daily game stats</p>
+            <div className="max-w-2xl mx-auto px-3 sm:px-4 mb-3">
+              <div className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-700 dark:text-sky-300 text-xs text-center">
+                <InfoIcon className="w-4 h-4 shrink-0" />
+                <p>
+                  Note: This results will not be included in streak or any other daily game stats
+                </p>
+              </div>
             </div>
             <ImagesContainer
               buttonLogic={buttonLogic}
@@ -158,12 +179,18 @@ const TimeTravel = ({ moviesList }) => {
             />
           </>
         )}
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };
+
 TimeTravel.propTypes = {
-  moviesList: PropTypes.array
+  moviesList: PropTypes.array,
+  theme: PropTypes.string,
+  onToggleTheme: PropTypes.func,
+  onOpenRules: PropTypes.func
 };
 
 export default TimeTravel;
