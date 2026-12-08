@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React from "react";
 import "../styles/App.css";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import PropTypes from "prop-types";
@@ -12,10 +12,17 @@ import {
 import Game from "../components/Game";
 import Stats from "../components/Stats";
 import ImagesContainer from "../components/ImagesContainer";
-import RulesModal from "../components/RulesModal";
-import { useNavigate } from "react-router-dom";
+import Header from "../components/Header";
+import Footer from "../components/Footer";
 
-const Home = ({ timeTravelDate, moviesList }) => {
+const initialStats = {
+  gamesPlayed: 0,
+  gamesWon: 0,
+  currentStreak: 0,
+  maxStreak: 0
+};
+
+const Home = ({ timeTravelDate, moviesList, theme, onToggleTheme, onOpenRules }) => {
   const [currentIndexFromStorage, setCurrentIndexFromStorage] = useLocalStorage("currentIndex", 1);
   const [buttonLogic, setButtonLogic] = React.useState(false);
   const [currentIndexFromButton, setCurrentIndexFromButton] =
@@ -24,7 +31,6 @@ const Home = ({ timeTravelDate, moviesList }) => {
   const [gameStatus, setGameStatus] = useLocalStorage("gameStatus", GAME_STATUS.RUNNING);
   const [day, setDay] = useLocalStorage("day", 1);
   const [openStatsModal, setOpenStatsModal] = React.useState(false);
-  const [openRulesModal, setOpenRulesModal] = React.useState(false);
   const [movie, setMovie] = React.useState("");
   const [contributor, setContributor] = React.useState("");
   const [contributorTwitterId, setContributorTwitterId] = React.useState("");
@@ -35,23 +41,36 @@ const Home = ({ timeTravelDate, moviesList }) => {
   // We want to update stats only once. This has to be idempotent
   const [updateStats, setUpdateStats] = useLocalStorage("updateStats-latest", false);
   const [shareText, setShareText] = React.useState("SHARE");
-  // const [isPWAState, setPWAState] = React.useState(false);
-  const initialStats = {
-    gamesPlayed: 0,
-    gamesWon: 0,
-    currentStreak: 0,
-    maxStreak: 0
-  };
 
   const [stats, setStats] = useLocalStorage("stats", JSON.stringify(initialStats));
   const [lastPlayedGame, setLastPlayedGame] = useLocalStorage("lastPlayedGame", "");
+
   const statsObj = React.useMemo(() => {
-    return typeof stats === "string" ? JSON.parse(stats) : stats;
+    try {
+      const parsed = typeof stats === "string" ? JSON.parse(stats) : stats;
+      return parsed || initialStats;
+    } catch {
+      return initialStats;
+    }
   }, [stats]);
+
+  const guessData = React.useMemo(() => {
+    try {
+      const parsed =
+        typeof guessDistribution === "string" ? JSON.parse(guessDistribution) : guessDistribution;
+      return parsed || intialGuessDistribution;
+    } catch {
+      return intialGuessDistribution;
+    }
+  }, [guessDistribution]);
 
   React.useEffect(() => {
     const dayCount = timeTravelDate >= 0 ? timeTravelDate : getDayCount();
-    fetch(`${process.env.REACT_APP_CDN_URL}${isProduction() ? "/" + dayCount : ""}/meta-data.json`)
+    fetch(
+      `${(process.env.REACT_APP_CDN_URL || "").trim()}${
+        isProduction() ? "/" + dayCount : ""
+      }/meta-data.json`
+    )
       .then((response) => response.json())
       .then((json) => {
         setMovie(json.movie);
@@ -59,11 +78,9 @@ const Home = ({ timeTravelDate, moviesList }) => {
         setContributorTwitterId(json.twitterId);
       })
       .catch((error) => console.log(error));
+
     // We had a bug where movies.json was not updated correctly resulting in people losing their streak.
     // This fix will make their current streak same as their max streak
-    // This will fix the issue for users whose max streak was their current streak
-    // This will be extra advantageous for people whose max streak is not their current streak
-    // Probably we should start storing previousStreak
     if (
       (day === 1058 || day === 1059 || day === 1490 || day === 1491) &&
       gameStatus === GAME_STATUS.FAILED &&
@@ -86,11 +103,10 @@ const Home = ({ timeTravelDate, moviesList }) => {
       setCurrentIndexFromStorage(1);
     }
     if (window.matchMedia("(display-mode: standalone)").matches) {
-      // setPWAState(true);
-      window.gtag("event", "playingUsingPWA", { event_category: "pwaInstall" });
+      window.gtag?.("event", "playingUsingPWA", { event_category: "pwaInstall" });
       if (localStorage.getItem("pwaInstall") == null) {
         localStorage.setItem("pwaInstall", "installed");
-        window.gtag("event", "pwaInstall", { event_category: "pwaInstall" });
+        window.gtag?.("event", "pwaInstall", { event_category: "pwaInstall" });
       }
       document.addEventListener("visibilitychange", function () {
         if (document.visibilityState === "visible") {
@@ -100,45 +116,18 @@ const Home = ({ timeTravelDate, moviesList }) => {
     }
   }, [timeTravelDate, setCurrentGuesses, setCurrentIndexFromStorage, setDay, setGameStatus]);
 
-  const navigate = useNavigate();
-  const gotoArchives = useCallback(() => navigate("/timetravel", { replace: true }), [navigate]);
-
   return (
-    <div className="bg-secondary dark:bg-primary min-h-screen h-auto pb-6 overflow-scroll">
-      <h1 className="text-3xl font-semibold text-center p-4 text-primary dark:text-secondary mx-24">
-        Pattukunte Pattucheera
-      </h1>
-      {/* navbar here */}
-      <div className="flex justify-center mb-3 mx-2">
-        {/* equalizer */}
-        <div className="flex flex-col items-center justify-center w-fit mx-2">
-          <button
-            onClick={() => setOpenStatsModal(true)}
-            alt="stats"
-            className="material-symbols-outlined text-3xl border-2 rounded px-2 py-1 border-primary-800 text-red-400">
-            equalizer
-          </button>
-          <span className="w-fit text-sm mt-2 dark:text-secondary">Stats</span>
-        </div>
-        {/* Time Travel */}
-        <div className="flex flex-col items-center justify-center w-fit mx-2">
-          <button
-            onClick={gotoArchives}
-            className="material-symbols-outlined text-3xl border-2 rounded px-2 py-1 border-primary-800 text-green-500">
-            update
-          </button>
-          <span className="w-fit text-sm mt-2 dark:text-secondary">Time Travel</span>
-        </div>
-        {/* Instructions */}
-        <div className="flex flex-col items-center justify-center w-fit mx-2">
-          <button
-            onClick={() => setOpenRulesModal(true)}
-            className="material-symbols-outlined text-3xl border-2 rounded px-2 py-1 border-primary-800 text-blue-400">
-            help
-          </button>
-          <span className="w-fit text-sm mt-2 dark:text-secondary">Instructions</span>
-        </div>
-      </div>
+    <div className="min-h-screen flex flex-col">
+      <Header
+        mode="daily"
+        dayCount={day}
+        currentStreak={statsObj.currentStreak}
+        onOpenStats={() => setOpenStatsModal(true)}
+        onOpenRules={onOpenRules}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+      />
+
       <Stats
         shareText={shareText}
         setShareText={setShareText}
@@ -149,52 +138,48 @@ const Home = ({ timeTravelDate, moviesList }) => {
         openStatsModal={openStatsModal}
         setOpenStatsModal={setOpenStatsModal}
         statsObj={statsObj}
-        guessData={JSON.parse(guessDistribution)}
+        guessData={guessData}
       />
-      <RulesModal openRulesModal={openRulesModal} setOpenRulesModal={setOpenRulesModal} />
-      {/* <div className="italic mb-3 flex px-5 justify-center items-center text-primary dark:text-secondary">
-        <Footer />
-      </div> */}
-      <div>
-        <div />
-        <>
-          <ImagesContainer
-            buttonLogic={buttonLogic}
-            setButtonLogic={setButtonLogic}
-            currentIndexFromButton={currentIndexFromButton}
-            currentIndexFromStorage={currentIndexFromStorage}
-            setCurrentIndexFromButton={setCurrentIndexFromButton}
-            gameStatus={gameStatus}
-            dayCount={day}
-          />
-          <Game
-            currentIndex={currentIndexFromStorage}
-            setCurrentIndex={setCurrentIndexFromStorage}
-            currentIndexFromButton={currentIndexFromButton}
-            setCurrentIndexFromButton={setCurrentIndexFromButton}
-            guessDistribution={guessDistribution}
-            setGuessDistribution={setGuessDistribution}
-            currentGuesses={currentGuesses}
-            setCurrentGuesses={setCurrentGuesses}
-            gameStatus={gameStatus}
-            setGameStatus={setGameStatus}
-            day={day}
-            setDay={setDay}
-            setStats={setStats}
-            stats={stats}
-            gameStats={statsObj}
-            movie={movie}
-            setOpenStatsModal={setOpenStatsModal}
-            contributor={contributor}
-            contributorTwitterId={contributorTwitterId}
-            shareText={shareText}
-            setShareText={setShareText}
-            lastPlayedGame={lastPlayedGame}
-            setLastPlayedGame={setLastPlayedGame}
-            moviesList={moviesList}
-          />
-        </>
-      </div>
+
+      <main className="flex-1 w-full">
+        <ImagesContainer
+          buttonLogic={buttonLogic}
+          setButtonLogic={setButtonLogic}
+          currentIndexFromButton={currentIndexFromButton}
+          currentIndexFromStorage={currentIndexFromStorage}
+          setCurrentIndexFromButton={setCurrentIndexFromButton}
+          gameStatus={gameStatus}
+          dayCount={day}
+        />
+        <Game
+          currentIndex={currentIndexFromStorage}
+          setCurrentIndex={setCurrentIndexFromStorage}
+          currentIndexFromButton={currentIndexFromButton}
+          setCurrentIndexFromButton={setCurrentIndexFromButton}
+          guessDistribution={guessDistribution}
+          setGuessDistribution={setGuessDistribution}
+          currentGuesses={currentGuesses}
+          setCurrentGuesses={setCurrentGuesses}
+          gameStatus={gameStatus}
+          setGameStatus={setGameStatus}
+          day={day}
+          setDay={setDay}
+          setStats={setStats}
+          stats={stats}
+          gameStats={statsObj}
+          movie={movie}
+          setOpenStatsModal={setOpenStatsModal}
+          contributor={contributor}
+          contributorTwitterId={contributorTwitterId}
+          shareText={shareText}
+          setShareText={setShareText}
+          lastPlayedGame={lastPlayedGame}
+          setLastPlayedGame={setLastPlayedGame}
+          moviesList={moviesList}
+        />
+      </main>
+
+      <Footer />
     </div>
   );
 };
@@ -207,7 +192,10 @@ Home.propTypes = {
   setMovie: PropTypes.func,
   timeTravelDate: PropTypes.number,
   showLoader: PropTypes.bool,
-  moviesList: PropTypes.array
+  moviesList: PropTypes.array,
+  theme: PropTypes.string,
+  onToggleTheme: PropTypes.func,
+  onOpenRules: PropTypes.func
 };
 
 export default Home;

@@ -4,6 +4,6 @@
   "printWidth": 100,
   "singleQuote": false,
   "trailingComma": "none",
-  "jsxBracketSameLine": true,
+  "bracketSameLine": true,
   "editor.formatOnSave": true
 }

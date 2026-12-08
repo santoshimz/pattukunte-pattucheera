@@ -18,7 +18,11 @@ const config = {
   width: "10px",
   height: "10px",
   perspective: "900px",
-  colors: ["#a864fd", "#29cdff", "#78ff44", "#ff718d", "#fdff6a"]
+  colors: ["#f59e0b", "#10b981", "#38bdf8", "#f43f5e", "#a855f7"]
+};
+
+const fuzzyOptions = {
+  isCaseSensitive: false
 };
 
 const Game = ({
@@ -48,195 +52,237 @@ const Game = ({
   const [inputValue, setValue] = React.useState("");
   const [selectedValue, setSelectedValue] = React.useState(null);
   const [isShowConfetti, setIsShowConfetti] = React.useState(null);
+  const [isDark, setIsDark] = React.useState(() =>
+    typeof document !== "undefined"
+      ? document.documentElement.classList.contains("dark") ||
+        localStorage.getItem("theme") === "dark"
+      : true
+  );
+
+  React.useEffect(() => {
+    if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
+    const syncTheme = () => {
+      setIsDark(
+        document.documentElement.classList.contains("dark") ||
+          localStorage.getItem("theme") === "dark"
+      );
+    };
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
   const gameFinished = useMemo(() => isGameDone(gameStatus), [gameStatus]);
   const statsModalTimeOut = 2000;
+
   const handleInputChange = (value) => {
     setValue(value);
   };
-  const fuzzyOptions = {
-    isCaseSensitive: false
-    // includeScore: false,
-    // shouldSort: true,
-    // includeMatches: false,
-    // findAllMatches: false,
-    // minMatchCharLength: 1,
-    // location: 0,
-    // threshold: 0.6,
-    // distance: 100,
-    // useExtendedSearch: false,
-    // ignoreLocation: false,
-    // ignoreFieldNorm: false,
-    // fieldNormWeight: 1,
-  };
 
-  const fuse = new Fuse(moviesList, fuzzyOptions);
+  const fuse = useMemo(() => new Fuse(moviesList || [], fuzzyOptions), [moviesList]);
 
   const setAttemptsInLocalStorage = (attempts) => {
+    if (!guessDistribution || typeof setGuessDistribution !== "function") return;
     let currentGuessDistribution = JSON.parse(guessDistribution);
     currentGuessDistribution[attempts.toString()]++;
     setGuessDistribution(JSON.stringify(currentGuessDistribution));
   };
 
-  const submit = (value) => {
-    if (
-      (selectedValue?.title && !value ? selectedValue.title : value.title).trim().toLowerCase() ===
-      movie.trim().toLowerCase()
-    ) {
-      setIsShowConfetti(true);
-      window.gtag("event", "GameWon", { event_category: "game-stats" });
+  const appendGuess = (guessTitle) => {
+    setCurrentGuesses(currentGuesses !== "" ? currentGuesses + "," + guessTitle : guessTitle);
+  };
+
+  const openStatsModalAfterDelay = () => {
+    if (!timeTravelled && typeof setOpenStatsModal === "function") {
       setTimeout(() => setOpenStatsModal(true), statsModalTimeOut);
-      setGameStatus(GAME_STATUS.COMPLETED);
+    }
+  };
+
+  const recordDailyStats = (won) => {
+    if (timeTravelled) return;
+    if (won) {
       setAttemptsInLocalStorage(currentIndex);
+    }
+    if (typeof setStats === "function" && gameStats) {
+      const currentStreak = gameStats.currentStreak ?? 0;
+      const maxStreak = gameStats.maxStreak ?? 0;
       setStats(
         JSON.stringify({
-          gamesPlayed: gameStats.gamesPlayed + 1,
-          gamesWon: gameStats.gamesWon + 1,
-          currentStreak: lastPlayedGame === day - 1 ? gameStats.currentStreak + 1 : 1,
-          maxStreak: Math.max(gameStats.maxStreak, gameStats.currentStreak + 1)
+          gamesPlayed: (gameStats.gamesPlayed ?? 0) + 1,
+          gamesWon: (gameStats.gamesWon ?? 0) + (won ? 1 : 0),
+          currentStreak: won ? (lastPlayedGame === day - 1 ? currentStreak + 1 : 1) : 0,
+          maxStreak: won ? Math.max(maxStreak, currentStreak + 1) : maxStreak
         })
       );
+    }
+    if (typeof setLastPlayedGame === "function") {
       setLastPlayedGame(day);
+    }
+  };
+
+  const submit = (value) => {
+    const guessTitle = value?.title ?? selectedValue?.title;
+    if (!guessTitle) return;
+
+    if (guessTitle.trim().toLowerCase() === movie.trim().toLowerCase()) {
+      setIsShowConfetti(true);
+      window.gtag?.("event", "GameWon", { event_category: "game-stats" });
+      openStatsModalAfterDelay();
+      setGameStatus(GAME_STATUS.COMPLETED);
+      recordDailyStats(true);
     } else if (currentIndex === MAX_ATTEMPTS) {
-      window.gtag("event", "GameFailed", { event_category: "game-stats" });
+      window.gtag?.("event", "GameFailed", { event_category: "game-stats" });
       setGameStatus(GAME_STATUS.FAILED);
-      setTimeout(() => setOpenStatsModal(true), statsModalTimeOut);
-      if (currentGuesses !== "") {
-        setCurrentGuesses(
-          currentGuesses + "," + (value?.title ? value?.title : selectedValue.title)
-        );
-      } else {
-        setCurrentGuesses(value?.title ? value?.title : selectedValue.title);
-      }
-      setStats(
-        JSON.stringify({
-          gamesPlayed: gameStats.gamesPlayed + 1,
-          gamesWon: gameStats.gamesWon,
-          maxStreak: gameStats.maxStreak,
-          currentStreak: 0
-        })
-      );
-      setLastPlayedGame(day);
-      setSelectedValue(null);
+      openStatsModalAfterDelay();
+      appendGuess(guessTitle);
+      recordDailyStats(false);
     } else {
       setCurrentIndex(currentIndex + 1);
       setCurrentIndexFromButton(currentIndex + 1);
-      if (currentGuesses !== "") {
-        setCurrentGuesses(
-          currentGuesses + "," + (value?.title ? value?.title : selectedValue.title)
-        );
-      } else {
-        setCurrentGuesses(value?.title ? value?.title : selectedValue.title);
-      }
+      appendGuess(guessTitle);
     }
     setSelectedValue(null);
   };
 
-  const fetchData = async (inputValue) => {
-    const vals = fuse.search(inputValue, { limit: 6 });
+  const fetchData = async (input) => {
+    const vals = fuse.search(input, { limit: 6 });
     return vals.map((val) => ({ title: val.item }));
   };
-  // custom styles
-  const customStylesForAsyncSelect = {
-    menu: (provided) => {
-      if (!inputValue.length) {
+
+  const selectStyles = useMemo(
+    () => ({
+      control: (provided, state) => ({
+        ...provided,
+        minHeight: "48px",
+        borderRadius: "14px",
+        fontSize: "16px",
+        borderWidth: "1px",
+        borderColor: state.isFocused
+          ? "#f59e0b"
+          : isDark
+          ? "rgba(251, 191, 36, 0.18)"
+          : "rgba(120, 53, 15, 0.16)",
+        backgroundColor: isDark ? "rgba(18, 11, 13, 0.9)" : "rgba(255, 253, 248, 0.96)",
+        boxShadow: state.isFocused ? "0 0 0 3px rgba(245, 158, 11, 0.2)" : "none",
+        "&:hover": {
+          borderColor: state.isFocused
+            ? "#f59e0b"
+            : isDark
+            ? "rgba(251, 191, 36, 0.32)"
+            : "rgba(120, 53, 15, 0.28)"
+        }
+      }),
+      valueContainer: (provided) => ({
+        ...provided,
+        padding: "2px 12px"
+      }),
+      placeholder: (provided) => ({
+        ...provided,
+        color: isDark ? "#71717a" : "#a1a1aa",
+        fontSize: "16px"
+      }),
+      input: (provided) => ({
+        ...provided,
+        color: isDark ? "#fafafa" : "#18181b",
+        fontSize: "16px"
+      }),
+      singleValue: (provided) => ({
+        ...provided,
+        color: isDark ? "#fafafa" : "#18181b",
+        fontSize: "16px",
+        fontWeight: 500
+      }),
+      menuPortal: (provided) => ({
+        ...provided,
+        zIndex: 40
+      }),
+      menu: (provided) => {
+        if (!inputValue.length) {
+          return {
+            ...provided,
+            visibility: "hidden"
+          };
+        }
         return {
           ...provided,
-          visibility: "hidden"
+          borderRadius: "14px",
+          overflow: "hidden",
+          border: isDark
+            ? "1px solid rgba(251, 191, 36, 0.18)"
+            : "1px solid rgba(120, 53, 15, 0.15)",
+          backgroundColor: isDark ? "#161013" : "#fffdf8",
+          boxShadow: "0 16px 32px -8px rgba(0, 0, 0, 0.4)"
         };
-      }
-      return {
+      },
+      menuList: (provided) => ({
         ...provided,
-        border: "1px solid gray"
-      };
-    }
-  };
-  const customStylesForAsyncSelectDark = {
-    control: (provided) => {
-      return {
+        padding: "4px"
+      }),
+      option: (provided, state) => ({
         ...provided,
-        border: "1px solid #3d3d3d",
-        background: "#3d3d3d"
-      };
-    },
-    menu: (provided) => {
-      if (!inputValue.length) {
-        return {
-          ...provided,
-          visibility: "hidden"
-        };
-      }
-      return {
+        borderRadius: "10px",
+        padding: "10px 12px",
+        fontSize: "15px",
+        cursor: "pointer",
+        backgroundColor: state.isFocused
+          ? isDark
+            ? "rgba(245, 158, 11, 0.18)"
+            : "rgba(245, 158, 11, 0.12)"
+          : "transparent",
+        color: isDark ? "#f4f4f5" : "#18181b"
+      }),
+      indicatorSeparator: () => ({ display: "none" }),
+      dropdownIndicator: (provided) => ({
         ...provided,
-        background: "#3d3d3d",
-        color: "white"
-      };
-    },
-    input: (provided) => {
-      return {
-        ...provided,
-        color: "white"
-      };
-    },
-    singleValue: (provided) => {
-      return {
-        ...provided,
-        color: "white"
-      };
-    },
-    menuList: (provided) => {
-      return {
-        ...provided,
-        color: "#808080"
-      };
-    }
-  };
+        color: isDark ? "#71717a" : "#a1a1aa"
+      })
+    }),
+    [inputValue.length, isDark]
+  );
+
   return (
-    <>
+    <div className="w-full relative">
       {!gameFinished && (
-        <div className="w-full">
-          <div className="w-full flex justify-center mb-3">
-            <button
-              onClick={() => submit({ title: "Skipped" })}
-              className="block w-fit px-3 py-1 border-red-600 bg-red-600 rounded text-secondary">
-              Skip
-            </button>
-          </div>
+        <div className="w-full max-w-2xl mx-auto px-3 sm:px-4 mt-4">
+          <div className="rounded-2xl border border-amber-900/10 dark:border-amber-400/15 bg-[#fffdf8]/85 dark:bg-[#161013]/80 backdrop-blur-xl p-3 sm:p-4 shadow-lg shadow-amber-950/5 dark:shadow-black/40">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+              <div className="flex-1 min-w-0">
+                <AsyncSelect
+                  placeholder="Search a Tollywood movie..."
+                  cacheOptions
+                  defaultValue={false}
+                  menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                  styles={selectStyles}
+                  value={selectedValue}
+                  getOptionLabel={(e) => e.title}
+                  getOptionValue={(e) => e.title}
+                  loadOptions={fetchData}
+                  onInputChange={handleInputChange}
+                  onChange={(value) => {
+                    setSelectedValue(value);
+                  }}
+                />
+              </div>
 
-          <div className="w-full flex justify-center items-center">
-            <div className="min-w-68 md:min-w-33">
-              <AsyncSelect
-                placeholder="Enter a movie name"
-                cacheOptions
-                defaultValue={false}
-                // className={
-                //   !inputValue.length ? "hide-dropdown w-full text-primary" : "w-full text-primary"
-                // }
-                styles={
-                  localStorage.getItem("theme") === "dark"
-                    ? customStylesForAsyncSelectDark
-                    : customStylesForAsyncSelect
-                }
-                value={selectedValue}
-                getOptionLabel={(e) => e.title}
-                getOptionValue={(e) => e.title}
-                loadOptions={fetchData}
-                onInputChange={handleInputChange}
-                onChange={(value) => {
-                  setSelectedValue(value);
-                }}
-              />
-            </div>
-
-            <div className="w-20">
-              <button
-                className="px-4 py-1.5 bg-blue-600 border-blue-600 rounded text-secondary ml-2"
-                onClick={() => submit()}>
-                submit
-              </button>
+              <div className="grid grid-cols-2 md:flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => submit({ title: "Skipped" })}
+                  className="min-h-[48px] px-4 py-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-semibold text-sm transition-all active:scale-95">
+                  Skip
+                </button>
+                <button
+                  type="button"
+                  className="min-h-[48px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-zinc-950 font-semibold text-sm capitalize shadow-md shadow-amber-500/25 transition-all active:scale-95"
+                  onClick={() => submit()}>
+                  submit
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
       <Results
         currentGuesses={currentGuesses}
         gameStatus={gameStatus}
@@ -246,13 +292,10 @@ const Game = ({
         contributorTwitterId={contributorTwitterId}
         gameFinished={gameFinished}
       />
+
       <div
-        className="flex justify-center"
-        style={{
-          position: "absolute",
-          top: "55%",
-          left: "50%"
-        }}>
+        className="pointer-events-none fixed inset-x-0 top-1/2 flex justify-center z-40"
+        aria-hidden="true">
         <Confetti active={isShowConfetti} config={config} />
       </div>
 
@@ -266,7 +309,7 @@ const Game = ({
           isTimeTravelled={timeTravelled}
         />
       )}
-    </>
+    </div>
   );
 };
 
@@ -290,7 +333,7 @@ Game.propTypes = {
   contributorTwitterId: PropTypes.string,
   shareText: PropTypes.string,
   setShareText: PropTypes.func,
-  lastPlayedGame: PropTypes.string,
+  lastPlayedGame: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   setLastPlayedGame: PropTypes.func,
   moviesList: PropTypes.array
 };
